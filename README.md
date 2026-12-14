@@ -4,6 +4,11 @@ A small, self-hosted personal finance planner. Record what you earn, what you sp
 it leads: a month-by-month projection of your net worth with inflation, fees, taxes, planned purchases and
 "what if" scenarios.
 
+![openMoney's Overview tab with made-up demo numbers](docs/screenshots/overview-light.png)
+
+New here? [docs/TUTORIAL.md](docs/TUTORIAL.md) walks through a first run (with more screenshots), and
+[docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) explains how the projection is calculated.
+
 It runs on your own machine. One Python file serves the page and a small JSON API over a single SQLite file. It uses
 no accounts and no cloud service, and the server makes no network calls.
 
@@ -48,6 +53,10 @@ server listens, and `ALLOWED_HOSTS` if you open it under a name other than local
 ```sh
 cd deploy && docker compose up -d   # then open http://localhost:8090
 ```
+
+With Compose the database is `deploy/data/finance.db` (not `data/finance.db`), and it starts empty. To try it with
+the demo numbers, run `python tools/make_demo_data.py --out deploy/data/finance.db` from the repository folder
+before the first start.
 
 ## Security
 

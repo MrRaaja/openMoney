@@ -1,5 +1,6 @@
 # openMoney with Docker Compose: the stdlib Python server plus Caddy as a reverse proxy.
-# Copy app/ next to this file (or adjust the volume paths), then: docker compose up -d
+# From this folder: docker compose up -d. It mounts ../app read-only and keeps the database in ./data (starts empty;
+# for demo data run `python tools/make_demo_data.py --out deploy/data/finance.db` from the repository folder first).
 #
 # Personal financial data and no login: the port below is published on the loopback interface only, so only this
 # machine can reach it.
