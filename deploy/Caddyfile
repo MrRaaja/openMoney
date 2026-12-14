@@ -1,0 +1,7 @@
+# Plain reverse proxy, no TLS: compose.yaml publishes it on the loopback interface only.
+# To serve it on a private network instead, put authentication in front first (see SECURITY.md).
+
+:80 {
+	encode zstd gzip
+	reverse_proxy app:8000
+}

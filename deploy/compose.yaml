@@ -1,0 +1,36 @@
+# openMoney with Docker Compose: the stdlib Python server plus Caddy as a reverse proxy.
+# Copy app/ next to this file (or adjust the volume paths), then: docker compose up -d
+#
+# Personal financial data and no login: the port below is published on the loopback interface only, so only this
+# machine can reach it.
+# Read SECURITY.md before binding it to anything else.
+
+services:
+  app:
+    image: python:3.13-slim
+    restart: unless-stopped
+    command: ["python", "/app/server.py"]
+    environment:
+      HOST: ""                   # every interface of the container, reachable inside the compose network only
+      DATA_DIR: /data
+      ALLOWED_HOSTS: "localhost,127.0.0.1"   # names you browse to; Caddy passes the browser's Host through
+      TZ: ${TZ:-UTC}             # local date for the daily backup file names
+    volumes:
+      - ../app:/app:ro
+      - ./data:/data
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/all')"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    ports:
+      - "127.0.0.1:8090:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    mem_limit: 128m

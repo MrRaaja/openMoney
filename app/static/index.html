@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>openMoney</title>
+<meta name="description" content="openMoney: a self-hosted personal finance planner.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<script>
+  // Theme before first paint: saved choice, otherwise the system setting. The ◐ button flips and saves it.
+  document.documentElement.dataset.theme = localStorage.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+</script>
+<style>
+  /* Neutral slate and teal. Chart series use four distinct categorical colours. */
+  :root { color-scheme: light;
+    --bg: #f3f5f7; --card: #ffffff; --input: #fbfcfd; --text: #1d232a; --muted: #5d6672; --line: #dfe3e8; --grid: #e8ecf0;
+    --accent: #0f766e; --on-accent: #fff; --pos: #1d7a36; --neg: #b3261e; --warn-bg: #fdf1d8; --warn: #7a4b00; --flag: #fbe4df;
+    --header: #17202a; --header-text: #e8edf2;
+    --pip: #14b8a6; --pip-rim: #0f766e; --pip-face: #ccfbf1; --pip-ink: #134e4a;
+    --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; --series-4: #c98500; --band: rgba(42, 120, 214, .13); }
+  :root[data-theme=dark] { color-scheme: dark;
+    --bg: #0f1418; --card: #182027; --input: #121a20; --text: #e6eaee; --muted: #9aa5b0; --line: #2a343d; --grid: #232c34;
+    --accent: #2dd4bf; --on-accent: #0b1215; --pos: #5bd07a; --neg: #ff8a80; --warn-bg: #2e2412; --warn: #f5c56b; --flag: #3a2026;
+    --header: #0b1014; --header-text: #e6eaee;
+    --pip: #2dd4bf; --pip-rim: #0f766e; --pip-face: #134e4a; --pip-ink: #ccfbf1;
+    --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #e0a100; --band: rgba(57, 135, 229, .18); }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); }
+
+  header { position: sticky; top: 0; z-index: 10; background: var(--header); color: var(--header-text); box-shadow: 0 2px 10px rgba(0, 0, 0, .25); }
+  .brand { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; max-width: 1100px; margin: auto; padding: 12px 14px 0; }
+  .brand b { font-size: 20px; letter-spacing: -.5px; }
+  .brand b i { font-style: normal; color: var(--pip); }
+  .brand span { font-size: 13px; opacity: .75; }
+  .disclaimer { max-width: 1100px; margin: 6px auto 0; padding: 0 14px; font-size: 12px; opacity: .8; }
+  nav { display: flex; align-items: center; gap: 4px; max-width: 1100px; margin: auto; padding: 8px 10px 10px; overflow-x: auto; }
+  nav a { padding: 6px 14px; border-radius: 999px; color: var(--header-text); text-decoration: none; white-space: nowrap; }
+  nav a[aria-current] { background: var(--pip); color: #0b1215; font-weight: 600; }
+  #theme { margin-inline-start: auto; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .25); color: var(--header-text); border-radius: 999px; }
+
+  main { max-width: 1100px; margin: auto; padding: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  h3 { font-size: 15px; margin: 16px 0 6px; }
+  small, .hint { display: block; color: var(--muted); font-size: 12px; }
+  .hint { margin: 6px 0; }
+
+  /* Pip: one inline SVG per tab. data-pose on .pip moves the arms; the body bobs and the eyes blink. */
+  .scene { display: flex; align-items: center; gap: 14px; }
+  .pip { width: 92px; height: 101px; flex: none; cursor: pointer; }
+  .pip svg { width: 100%; height: 100%; overflow: visible; }
+  .pip .shadow { fill: rgba(0, 0, 0, .15); }
+  .pip .rim { fill: var(--pip); stroke: var(--pip-rim); stroke-width: 3; }
+  .pip .face { fill: var(--pip-face); }
+  .pip .eyes { fill: var(--pip-ink); transform-origin: 50px 51px; animation: blink 4.5s infinite; }
+  .pip .mouth { fill: none; stroke: var(--pip-ink); stroke-width: 3; stroke-linecap: round; }
+  .pip .arm { stroke: var(--pip-rim); stroke-width: 5; stroke-linecap: round; transition: transform .25s; }
+  .pip .arm.left { transform-origin: 22px 62px; }
+  .pip .arm.right { transform-origin: 78px 62px; }
+  .pip .pip-body { transform-origin: 50px 90px; animation: bob 3s ease-in-out infinite; }
+  .pip[data-pose=point] .arm.right { transform: rotate(-45deg); }
+  .pip[data-pose=cheer] .arm.left { transform: rotate(90deg); }
+  .pip[data-pose=cheer] .arm.right { transform: rotate(-90deg); }
+  .pip[data-pose=cheer] .pip-body { animation: hop .5s ease-out 2; }
+  .bubble { position: relative; flex: 1; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+  .bubble::after { content: ""; position: absolute; top: 40px; inset-inline-start: -8px; width: 14px; height: 14px; background: var(--bg);
+                   border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: rotate(45deg); }
+  .bubble h2 { margin-bottom: 4px; }
+  .bubble p { margin: 4px 0; font-size: 14px; }
+  .typing::after { content: "▌"; margin-inline-start: 2px; opacity: .6; animation: caret 1s steps(2) infinite; }
+  @keyframes bob { 50% { transform: translateY(-3px); } }
+  @keyframes hop { 40% { transform: translateY(-10px); } }
+  @keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+  @keyframes caret { 50% { opacity: 0; } }
+
+  .chart-box { position: relative; height: 440px; margin-top: 8px; }
+  .tiles, .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+  .tiles { margin-bottom: 14px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+  .figures { margin: 12px 0; }
+  .figures > div { background: var(--bg); border-radius: 12px; padding: 10px 12px; }
+  .tile span, .figures span { display: block; color: var(--muted); font-size: 12px; }
+  .tile b, .figures b, .big b { font-size: 21px; font-weight: 700; }
+
+  .spend-row { display: grid; grid-template-columns: 96px 1fr 100px; gap: 2px 12px; align-items: center; padding: 6px 0; }
+  .spend-row b { text-align: end; }
+  .spend-row small { grid-column: 2 / 4; }
+  .bar { position: relative; height: 10px; background: var(--grid); border-radius: 4px; }
+  .bar i { display: block; height: 100%; background: var(--series-1); border-radius: 4px; }
+  .bar em { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); opacity: .6; }
+
+  .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 14px; }
+  .move { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--bg); }
+  .move label.check { display: inline-flex; }
+  .move input[type=number] { width: 80px; }
+  .move p { margin: 4px 0; }
+  details.assumptions { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+  details.assumptions summary { cursor: pointer; font-weight: 500; color: var(--accent); }
+  details.assumptions ul { margin: 10px 0; padding-inline-start: 20px; }
+  details.assumptions li { margin: 5px 0; }
+
+  .grid { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 6px 0; }
+  .grid + .grid { border-top: 1px solid var(--line); padding-top: 8px; }
+  label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+  label.check { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; color: var(--text); padding: 3px 0; }
+  input, select, button { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--input); color: var(--text); min-width: 0; }
+  input[type=number] { width: 130px; }
+  input[type=range] { width: 100%; padding: 0; accent-color: var(--accent); }
+  input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
+  button { background: var(--accent); border-color: var(--accent); color: var(--on-accent); cursor: pointer; font-weight: 500; }
+  button.ghost { background: none; border-color: var(--line); color: var(--neg); font-weight: 400; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: start; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  tr.flag td { background: var(--flag); }
+  .pos { color: var(--pos); }
+  .neg { color: var(--neg); }
+  .warn { background: var(--warn-bg); color: var(--warn); border-radius: 10px; padding: 8px 12px; }
+
+  @media (max-width: 600px) {
+    main { padding: 8px; }
+    .card { padding: 12px; }
+    nav { gap: 2px; padding: 6px 6px 8px; }
+    nav a, #theme { padding: 6px 8px; font-size: 14px; }
+    .scene { flex-direction: column; align-items: flex-start; }
+    .pip { width: 70px; height: 77px; }
+    .bubble { width: 100%; }
+    .bubble::after { top: -8px; inset-inline-start: 28px; transform: rotate(135deg); }
+    .chart-box { height: 340px; }
+    .grid > label { flex: 1 1 40%; }
+    input[type=number] { width: 100%; }
+    .tile b, .figures b { font-size: 18px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><b>open<i>Money</i></b><span>a personal finance planner</span></div>
+  <p class="disclaimer">Projections here are arithmetic on the assumptions you enter, not a forecast and not investment advice.</p>
+  <nav><a href="#overview">Overview</a><a href="#income">Income</a><a href="#expenses">Expenses</a><a href="#settings">Settings</a><button id="theme" type="button" aria-label="Dark or light mode">◐</button></nav>
+</header>
+<main>
+  <section id="tab-overview">
+    <div class="card scene">
+      <div class="pip" data-pose="idle" title="Pip (click: skip or replay)"></div>
+      <div class="bubble"><h2 id="overview-title">Last month</h2><div aria-live="polite"></div></div>
+    </div>
+
+    <div id="tiles" class="tiles"></div>
+
+    <div class="card"><h2>Spending in the last 3 months</h2><div id="recent-spend"></div></div>
+
+    <div class="card">
+      <h2>Projection and calculator</h2>
+      <div class="controls">
+        <label>Horizon: <b id="horizon-label"></b><input type="range" id="horizon" min="1" max="30" data-setting="horizon_years"></label>
+        <label>Values<select id="value-mode" data-setting="value_mode"><option value="nominal">Nominal (that year's money)</option><option value="real">Real (today's prices)</option></select></label>
+        <label>Income basis<select id="income-basis" data-setting="income_basis"><option value="all">Average of all months</option><option value="avg3">Average of the last 3 months</option></select></label>
+        <label>Monthly deposit into funds<select id="deposit-mode" data-setting="deposit_mode"><option value="auto">The whole monthly surplus</option><option value="fixed">An amount I choose</option></select></label>
+        <label id="deposit-fixed">Monthly amount into funds: <b id="deposit-label"></b><input type="range" id="deposit-amount" min="0" step="50" data-setting="deposit_amount"></label>
+      </div>
+      <div class="move">
+        <label class="check"><input type="checkbox" id="stop-on">What if deposits stop in</label>
+        <input type="number" id="stop-months" min="1" step="1" value="12"> months
+        <p class="hint" id="stop-result"></p>
+      </div>
+      <div id="moves"></div>
+      <div id="figures" class="figures"></div>
+      <p id="cash-warning" class="warn" hidden></p>
+      <div class="chart-box"><canvas id="chart" aria-label="Net worth projection chart" role="img"></canvas></div>
+      <details class="assumptions"><summary>What is this based on? And what is nominal vs. real?</summary><div id="assumptions-list"></div></details>
+    </div>
+
+    <div class="card"><h2>Planned expenses in the projection</h2><div id="planned-toggles"></div><div id="compare"></div></div>
+
+    <div class="card"><h2>Update balances</h2><div id="holdings-now"></div>
+      <p class="hint">Each update is kept in the history, which draws the "Actual" line on the chart.</p>
+    </div>
+  </section>
+
+  <section id="tab-income" hidden>
+    <div class="card scene">
+      <div class="pip" data-pose="idle" title="Pip (click: skip or replay)"></div>
+      <div class="bubble"><h2>Income</h2><div aria-live="polite"></div></div>
+    </div>
+    <div class="card"><h2>Monthly income in the projection</h2><div id="income-total" class="big"></div></div>
+    <div id="jobs"></div>
+    <div class="card"><h2>Time off and public holidays</h2>
+      <p class="hint">For hourly jobs, each month's forecast drops by the workdays (<span id="workweek-label"></span>) that fall in time off. Add public holidays here too. A fixed monthly salary does not change. The workweek is set on Settings.</p>
+      <div id="days-off"></div>
+      <form data-table="days_off" class="grid">
+        <label>Name<input name="name" required placeholder="Summer trip"></label>
+        <label>From<input type="date" name="start_date" required></label>
+        <label>To (inclusive)<input type="date" name="end_date" required></label>
+        <button>Add</button>
+      </form>
+      <h3>The next six months</h3>
+      <div id="workday-months"></div>
+    </div>
+    <div class="card"><h2>New job</h2>
+      <form data-table="jobs" class="grid">
+        <label>Name<input name="name" required></label>
+        <label>Pay type<select name="pay_type"><option value="hourly">Hourly</option><option value="global">Fixed monthly</option></select></label>
+        <label>Hourly rate (hourly only)<input type="number" step="any" min="0" name="hourly_rate"></label>
+        <label>Notes<input name="notes"></label>
+        <button>Add</button>
+      </form>
+    </div>
+  </section>
+
+  <section id="tab-expenses" hidden>
+    <div class="card scene">
+      <div class="pip" data-pose="idle" title="Pip (click: skip or replay)"></div>
+      <div class="bubble"><h2>Expenses</h2><div aria-live="polite"></div></div>
+    </div>
+    <div class="card"><h2>Expected monthly spending</h2><div id="expense-stats"></div></div>
+    <div class="card"><h2>Spending by month</h2>
+      <form data-table="expense_months" data-unique="month" class="grid">
+        <label>Month<input type="month" name="month" required></label>
+        <label>Total spent<input type="number" step="any" min="0" name="total_amount" required></label>
+        <label>Note<input name="note"></label>
+        <button>Save</button>
+      </form>
+      <p class="hint">Entering the same month again updates it. A month more than 25% away from the average is highlighted. Start the note with "partial" to keep an incomplete month out of the averages.</p>
+      <div id="expense-table"></div>
+    </div>
+    <div class="card"><h2>Planned large expenses</h2>
+      <p class="hint">The amount is in today's prices. Cash: taken from cash. Sell from funds: sold from the funds in proportion to their size that month. Cash first, then funds: cash down to zero, the rest from the funds.</p>
+      <div id="planned-list"></div>
+      <h3>Add</h3>
+      <form data-table="planned_expenses" class="grid">
+        <label>Name<input name="name" required placeholder="Car, trip..."></label>
+        <label>Target month<input type="month" name="target_month" required></label>
+        <label>Amount<input type="number" step="any" min="0" name="amount" required></label>
+        <label>Paid from<select name="funding"><option value="cash">Cash</option><option value="portfolio">Sell from funds</option><option value="mixed">Cash first, then funds</option></select></label>
+        <button>Add</button>
+      </form>
+    </div>
+  </section>
+
+  <section id="tab-settings" hidden>
+    <div class="card scene">
+      <div class="pip" data-pose="idle" title="Pip (click: skip or replay)"></div>
+      <div class="bubble"><h2>Assumptions</h2><div aria-live="polite"></div></div>
+    </div>
+    <div class="card"><h2>Holdings and return assumptions</h2>
+      <p class="hint">Nominal annual return before fees. The projection compounds (return − fee) monthly. For cash, the return is its interest rate. The first cash holding is your everyday account.</p>
+      <div id="holdings-settings"></div>
+      <p id="split-sum"></p>
+      <h3>New holding</h3>
+      <form data-table="holdings" class="grid">
+        <label>Name<input name="name" required></label>
+        <label>Type<select name="type"><option value="etf">Fund / ETF</option><option value="cash">Cash</option></select></label>
+        <label>Annual return %<input type="number" step="any" name="annual_return_pct" value="0" required></label>
+        <label>Annual fee %<input type="number" step="any" min="0" name="annual_fee_pct" value="0" required></label>
+        <label>% of deposits<input type="number" step="any" min="0" max="100" name="split_pct" value="0" required></label>
+        <button>Add</button>
+      </form>
+    </div>
+    <div class="card"><h2>General assumptions</h2>
+      <form id="assumptions" data-table="settings" class="grid"></form>
+      <p class="hint">Every amount you enter is in today's money. In the projection, income, spending and planned expenses grow with inflation. The pessimistic and optimistic cases move only the funds' return. The birth date, if set, puts ages on the chart's axis. Currency is any ISO 4217 code (USD, EUR, GBP...); the locale sets number and date formats (en-US, en-GB, de-DE...).</p>
+    </div>
+  </section>
+</main>
+<script src="vendor/chart.umd.min.js"></script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
