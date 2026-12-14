@@ -436,10 +436,11 @@ function renderProjection() {
   // "What if deposits stop": always computed, drawn only when ticked.
   const stopped = run(0, enabled, transfers, stopMonths), going = run(0, enabled, transfers, null);
   const atStop = stopped.total[stopMonths], stopAge = ageOf(stopped.labels[stopMonths]);
-  const stopWhen = stopAge != null ? `At age ${stopAge}` : `In ${fmtMonth(stopped.labels[stopMonths])}`;
+  const stopDate = fmtMonth(stopped.labels[stopMonths]);
+  const stopWhen = stopAge != null ? `At age ${stopAge} (${stopDate})` : `In ${stopDate}`;
   $('#stop-result').innerHTML = stop.months >= horizonMonths
     ? 'The horizon is shorter than that, so deposits continue to the end.'
-    : `${stopWhen} (${fmtMonth(stopped.labels[stopMonths])}) you would have <b>${money(atStop)}</b>. With no further deposits that grows to <b>${money(stopped.end)}</b> ${when}
+    : `${stopWhen} you would have <b>${money(atStop)}</b>. With no further deposits that grows to <b>${money(stopped.end)}</b> ${when}
        (${money(stopped.netEnd)} after tax), <b>${money(stopped.end - atStop)}</b> of it from returns alone. Keep depositing: ${money(going.end)}.
        ${stop.on ? 'The chart shows the stop.' : 'Tick the box to see it on the chart.'}`;
 
